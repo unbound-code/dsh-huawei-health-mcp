@@ -22,3 +22,10 @@ personal/
 **/backup-*.json
 **/data_temp/
 /local/
+
+!requirements-win.lock
+**/.venv*/
+**/local/
+*.dpapi
+*.har
+*.env

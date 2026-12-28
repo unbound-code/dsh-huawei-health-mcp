@@ -118,7 +118,7 @@ class HTCClient:
             raise HTCHTTPError(
                 status_code=response.status_code,
                 url=request_url.split("?")[0],
-                message={401: "登录已过期，请在本机更新授权并重启 Harness", 403: "访问被拒，请核对账号权限", 429: "调用过快，请稍后重试"}.get(response.status_code, "请检查服务状态，错误正文已隐藏"),
+                message={401: "授权过期或有误。个人加密版请运行 manage-auth.cmd 更新后重新查询；环境变量版更新后重启 Harness。请勿在聊天中发送凭证", 403: "访问被拒，请核对账号权限", 429: "调用过快，请稍后重试"}.get(response.status_code, "请检查服务状态，错误正文已隐藏"),
             )
 
         # 2xx 但响应体不是合法 JSON
@@ -146,7 +146,7 @@ class HTCClient:
             raise HTCHTTPError(
                 status_code=response.status_code,
                 url=str(response.request.url).split("?")[0],
-                message={401: "登录已过期，请在本机更新授权并重启 Harness", 403: "访问被拒，请核对账号权限", 429: "调用过快，请稍后重试"}.get(response.status_code, "请检查服务状态，错误正文已隐藏"),
+                message={401: "授权过期或有误。个人加密版请运行 manage-auth.cmd 更新后重新查询；环境变量版更新后重启 Harness。请勿在聊天中发送凭证", 403: "访问被拒，请核对账号权限", 429: "调用过快，请稍后重试"}.get(response.status_code, "请检查服务状态，错误正文已隐藏"),
             )
 
         try:

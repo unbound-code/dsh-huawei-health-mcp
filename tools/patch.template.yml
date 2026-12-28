@@ -11,6 +11,8 @@
           - 'src.huawei_health_mcp.server'
         cwd: 'UPSTREAM_DIR'
         env:
+          DSH_HW_AUTH_MODE: 'community-dpapi'
+          FASTMCP_CHECK_FOR_UPDATES: 'off'
           HTC_AUTHORIZATION: !!js process.env.HTC_AUTHORIZATION || ''
           HTC_CLIENT_ID: !!js process.env.HTC_CLIENT_ID || ''
           HTC_VERSION: !!js process.env.HTC_VERSION || ''

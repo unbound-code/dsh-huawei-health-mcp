@@ -1,4 +1,4 @@
 {
-  "title": "Huawei Health Bridge",
+  "title": "dsh-huawei-health-mcp",
   "description": "Brings Huawei Health workouts, sleep, resting heart rate, HRV and running-ability data into Harness for direct querying and analysis."
 }

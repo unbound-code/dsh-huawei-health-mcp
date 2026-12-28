@@ -1,11 +1,11 @@
 {
   "name": "dsh-huawei-health-mcp",
-  "version": "2.0.1",
+  "version": "2.0.4",
   "private": true,
   "description": "华为活动覆盖、分段、质量与恢复数据",
   "license": "MIT",
   "meta": {
-    "title": "华为运动健康桥接器",
+    "title": "dsh-huawei-health-mcp",
     "description": "华为活动覆盖、分段、质量与恢复数据"
   },
   "icon": "./icon.svg",

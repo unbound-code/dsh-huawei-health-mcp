@@ -79,4 +79,67 @@ class TestV2(unittest.TestCase):
         self.record.distance=3000
         self.assertFalse(q.splits(self.record,self.detail)['splits'])
         with self.assertRaises(ValueError):q.splits(self.record,self.detail,0)
-if __name__=='__main__':unittest.main()
+class TestSecure(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        import manage_auth
+        self.m=manage_auth
+        self.v=s.vault
+        self.a=self.v.normalized('Bearer test-only-A','mock-client')
+        self.b=self.v.normalized('Bearer test-only-B','mock-client')
+        import uuid, shutil
+        tmp=Path(tempfile.gettempdir())/('dsh-hw-test-'+uuid.uuid4().hex)
+        tmp.mkdir()
+        self.addCleanup(shutil.rmtree,tmp)
+        self.file=tmp/'v'
+        def fake(data,decrypt=False):
+            return data[::-1] # isolated simulation, never called by the actual service
+        for p in (patch.object(self.v,'location',return_value=self.file),patch.object(self.v,'_crypt',side_effect=fake),patch.dict(os.environ,{'DSH_HW_AUTH_MODE':'community-dpapi','HTC_AUTHORIZATION':'old','HTC_CLIENT_ID':'stale'})):
+            p.start()
+            self.addCleanup(p.stop)
+    def test_no_silent_fallback(self):
+        self.assertEqual(s.auth_status()['status'],'missing')
+        with self.assertRaises(ValueError):s.build_htc_headers()
+    def test_hot_update(self):
+        self.v.save(self.a)
+        self.assertEqual(s.build_htc_headers(),self.a)
+        with patch.object(self.m,'verify',return_value='activity_endpoint_ok'):
+            self.m.update(*self.b.values())
+        self.assertEqual(s.build_htc_headers(),self.b)
+        self.file.unlink()
+        self.assertEqual(s.auth_status()['status'],'missing')
+    def test_bad_input(self):
+        for x in ['Bearer Bearer demo','demo','Bearer <placeholder>','Bearer a\rb']:
+            with self.assertRaises(self.v.VaultError):self.v.normalized(x,'mock')
+    def test_no_overwrite(self):
+        self.v.save(self.a)
+        for state in ['reauthorize','forbidden','rate_limited','probe_failed','unknown_response']:
+            with patch.object(self.m,'verify',return_value=state):
+                self.assertEqual(self.m.update(*self.b.values()),state)
+            self.assertEqual(self.v.load(),self.a)
+    def test_damaged(self):
+        self.file.write_bytes(b'garbage')
+        self.assertEqual(s.auth_status(True)['status'],'storage_error')
+        with self.assertRaises(self.v.VaultError):s.build_htc_headers()
+    def test_no_leak(self):
+        self.v.save(self.a)
+        with patch.object(s,'create_htc_client') as create:
+            self.assertEqual(s.auth_status()['status'],'configured_unverified')
+            create.assert_not_called()
+            create.return_value.query_activity_records.side_effect=s.HTCHTTPError(401,'unused')
+            status=s.auth_status(True)
+            self.assertIn('manage-auth.cmd',status['action'])
+            self.assertNotIn('test-only',str(status))
+            create.assert_called_once()
+    def test_failed_replace(self):
+        self.v.save(self.a)
+        with patch.object(os,'replace',side_effect=OSError):
+            with self.assertRaises(OSError):self.v.save(self.b)
+        self.assertEqual(self.v.load(),self.a)
+        self.assertEqual(list(self.file.parent.iterdir()),[self.file])
+    def test_legacy(self):
+        self.v.save(self.a)
+        with patch.dict(os.environ,{'DSH_HW_AUTH_MODE':'legacy-env'}):
+            self.assertEqual(s.build_htc_headers()['Authorization'],'old')
+
+if __name__=='__main__':unittest.main(testRunner=unittest.TextTestRunner(stream=sys.stdout))

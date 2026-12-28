@@ -124,6 +124,12 @@ def main() -> int:
     args = ap.parse_args()
 
     env = dict(os.environ)
+    # Force a fresh, empty, private test location, even when already signed in.
+    import uuid
+    env["DSH_HW_AUTH_MODE"]="community-dpapi"
+    env["LOCALAPPDATA"]=str(Path(args.cwd).resolve()/("absent-"+uuid.uuid4().hex))
+    env["DSH_HW_PROBE_OFFLINE"]="1"
+    env["FASTMCP_CHECK_FOR_UPDATES"]="off"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
     # 明确清空凭证：本验证脚本只证明「无凭证时行为正确」
@@ -145,7 +151,6 @@ def main() -> int:
         init = probe.wait_for_id(1, timeout=90)
         if init is None:
             failures.append("initialize 无响应（服务端提前退出）")
-            print("  服务端 stderr:\n" + probe.stderr_tail())
             raise SystemExit(1)
         if "error" in init:
             failures.append(f"initialize 返回错误：{init['error']}")
@@ -185,6 +190,8 @@ def main() -> int:
             if missing:
                 failures.append(f"缺少预期工具：{sorted(missing)}")
             extra = {t["name"] for t in tools} - expected
+            if len(tools)!=18 or extra:
+                failures.append("工具数量或列表与 2.0.4 不符")
             if extra:
                 print(f"  [提示] 额外工具：{sorted(extra)}")
 
@@ -221,16 +228,14 @@ def main() -> int:
         else:
             result = call2.get("result", {})
             text = "".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
-            print(f"  isError = {result.get('isError')}")
-            print(f"  返回 = {text[:300]}")
+            print("  测试环境隔离真实授权，拒绝未登录查询是预期结果。")
             if not result.get("isError"):
                 failures.append("无凭证时 get_recent_activities 未标记为错误")
-            if "HTC_AUTHORIZATION" not in text:
-                failures.append("无凭证报错未点名缺失的环境变量")
+            if "manage-auth.cmd" not in text:
+                failures.append("未收到公开版预期授权提示")
     finally:
         probe.close()
-        if probe._err_lines:
-            print("\n服务端 stderr（尾部）:\n" + probe.stderr_tail(15))
+        # Do not print server logs, arguments or credentials.
 
     print("\n" + "=" * 60)
     if failures:

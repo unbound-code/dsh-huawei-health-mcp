@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import os
+from . import private_auth as vault
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -108,6 +109,11 @@ def build_htc_headers() -> dict[str, str]:
     HTC_VERSION / HTC_COOKIE 可选：缺失时对应 Header 省略。
     不猜测任何认证机制，不写入任何真实认证信息。
     """
+    if vault.enabled():
+        saved = vault.load()
+        if not saved:
+            raise ValueError("未配置 HTC_AUTHORIZATION / HTC_CLIENT_ID，请在本机运行 manage-auth.cmd，勿在对话中发送凭证")
+        return saved
     missing = [name for name in _REQUIRED_ENV if not os.environ.get(name)]
     if missing:
         raise ValueError(
@@ -128,7 +134,10 @@ def create_htc_client(timeout: float = 30.0) -> HTCClient:
 
     测试时会被替换为返回 mock 客户端的版本，从而不访问真实网络。
     """
-    return HTCClient(headers=build_htc_headers(), timeout=timeout)
+    headers=build_htc_headers()
+    if os.getenv("DSH_HW_PROBE_OFFLINE")=="1":
+        raise ValueError("离线检查禁止连接账户")
+    return HTCClient(headers=headers, timeout=timeout)
 
 
 def _validate_lookback_days(lookback_days: int) -> int:
@@ -527,7 +536,9 @@ def health_check() -> dict:
     return {
         "status": "ok",
         "service": "huawei-training-camp-mcp",
-        "version": "2.0.1", "ready": True, "authorization": "not_checked",
+        "authorization_checked_online": False,
+        "authorization_hint": "仅检查本机状态。需要联网验证时先经本人同意，再调用 auth_status(probe=true)。",
+        "version": "2.0.4", "ready": True, "authorization": vault.local_status() if vault.enabled() else "not_checked",
     }
 
 
@@ -1081,9 +1092,14 @@ from .client import HTCHTTPError
 
 @mcp.tool()
 def auth_status(probe: bool = False) -> dict:
-    """默认只检查必填环境变量。用户允许 probe 时查询一条记录测试授权，不返回个人数据。"""
+    """默认只检查本机配置，不验证有效期。用户允许 probe 时查询一条记录测试授权，不返回个人数据。"""
     base = {"expires_in_s": None, "verified": False}
-    if any(not os.environ.get(name, "").strip() for name in _REQUIRED_ENV):
+    if vault.enabled():
+        base["source"]="windows_dpapi"
+        status=vault.local_status()
+        if status!='configured_unverified':
+            return {**base, "status":status, "action":"请在本人电脑打开 manage-auth.cmd 配置或更新，切勿在对话中发送凭证"}
+    elif any(not os.environ.get(name, "").strip() for name in _REQUIRED_ENV):
         return {**base, "status": "missing", "action": "在本机更新授权并重新启动宿主，勿在对话中发送凭证"}
     if not probe:
         return {**base, "status": "configured_unverified"}
@@ -1098,6 +1114,8 @@ def auth_status(probe: bool = False) -> dict:
         finally:
             client.close()
     except HTCHTTPError as e:
+        if e.status_code==401 and vault.enabled():
+            base["action"]="双击 manage-auth.cmd 更新并验证授权，然后重新查询，无需重启。"
         return {**base, "status": {401:"reauthorize",403:"forbidden",429:"rate_limited"}.get(e.status_code,"http_error"),"http":e.status_code}
     except Exception:
         return {**base, "status":"probe_failed"}

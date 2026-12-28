@@ -63,6 +63,8 @@ def _ns_to_datetime(ns: Optional[int]) -> Optional[datetime]:
         return None
     try:
         ns_int = int(ns)
+        if ns_int < 0:  # 运动采样不接受 Unix 纪元以前的数据，统一 Windows 与 POSIX 行为
+            return None
         seconds = ns_int // _NANOSECONDS_PER_SECOND
         micros = (ns_int % _NANOSECONDS_PER_SECOND) // 1000
         return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(microsecond=micros)
