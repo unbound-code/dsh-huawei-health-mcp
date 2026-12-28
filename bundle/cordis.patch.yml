@@ -1,0 +1,22 @@
+# Run setup.ps1 before installing this bundle.
+- insert:
+    - id: dsh-huawei-health-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: huawei
+        transport: stdio
+        command: '<解压目录>\dsh-huawei-health-mcp\upstream\.venv\Scripts\python.exe'
+        args:
+          - '-m'
+          - 'src.huawei_health_mcp.server'
+        cwd: '<解压目录>\dsh-huawei-health-mcp\upstream'
+        env:
+          HTC_AUTHORIZATION: !!js process.env.HTC_AUTHORIZATION || ''
+          HTC_CLIENT_ID: !!js process.env.HTC_CLIENT_ID || ''
+          HTC_VERSION: !!js process.env.HTC_VERSION || ''
+          HTC_COOKIE: !!js process.env.HTC_COOKIE || ''
+          # 保证中文工具描述以 UTF-8 传输
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: '1'
+        failOnStartupError: false
+        toolCallTimeoutMs: 60000

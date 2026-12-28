@@ -1,0 +1,28 @@
+{
+  "name": "dsh-huawei-health-mcp",
+  "version": "2.0.1",
+  "private": true,
+  "description": "华为活动覆盖、分段、质量与恢复数据",
+  "license": "MIT",
+  "meta": {
+    "title": "华为运动健康桥接器",
+    "description": "华为活动覆盖、分段、质量与恢复数据"
+  },
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "README.md"
+  ]
+}
