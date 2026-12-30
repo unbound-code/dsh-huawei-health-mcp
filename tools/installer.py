@@ -167,9 +167,11 @@ def selftest(py,legacy):
         invoke([py,'-B',TOOLS/'check_local.py'],30,'Windows 加密自检')
         say('Windows DPAPI 回读正常。')
     invoke([py,'-B',TOOLS/'huawei_offline.py'],90,'离线测试')
-    say('18 项离线测试通过。')
+    say('原有离线测试通过。')
+    invoke([py,'-B',TOOLS/'session_test.py'],90,'会话授权回归')
+    say('会话授权回归通过。')
     invoke([py,'-B',TOOLS/'verify_mcp.py','--python',py,'--cwd',UP],150,'MCP 协议测试')
-    say('18 项工具已注册，未授权查询按预期被拒。')
+    say('23 项工具已注册，未授权查询按预期被拒。')
 
 def main():
     global LOG
@@ -195,7 +197,7 @@ def main():
     try:msvcrt.locking(guard.fileno(),msvcrt.LK_NBLCK,1)
     except OSError:raise Problem('已有安装或检查在运行。请等待结束后重试。') from None
     LOG=LOCAL/'install.log'
-    say('华为公开版 2.0.4 · '+a.action)
+    say('华为公开版 2.1.0 · '+a.action)
     say(f'[1/5] {verify_files()} 项组件文件校验通过。')
     if a.action=='check':
         py=Path((LOCAL/'python-path.txt').read_text('utf8').strip())

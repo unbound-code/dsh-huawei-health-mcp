@@ -7,7 +7,7 @@
 
 设计原则：
 - 复用现有 client.py / parser.py，不重复实现 HTTP 或解析逻辑。
-- 认证信息（Authorization / x-client-id 等）只从环境变量读取，绝不写进代码 / 日志 / 测试。
+- 认证信息（Authorization / x-client-id 等）从当前用户的本地加密存档或显式兼容模式读取，绝不写进代码 / 日志 / 测试。
 - 不实现登录、不猜测认证机制、不绕过任何访问控制。
 - 不连接数据库、不做 AI 分析、不做 Dashboard。
 """
@@ -49,7 +49,7 @@ from .parser import parse_activity_detail, parse_activity_record
 
 # 创建一个 MCP 服务实例。
 # 这个名字会展示给调用方（AI 客户端），方便识别这是哪个服务。
-mcp = FastMCP("Huawei Training Camp MCP")
+mcp = FastMCP("Huawei Training Camp MCP", instructions="华为查询失败请区分网络、401 和权限。只在本人同意后打开 open_auth_manager，严禁在聊天或工具中输入授权值。已有可读存档时只需在本机输入新 Bearer，换账号或客户端时勾选更换 x-client-id。用 get_auth_progress 短轮询，等待用户完成，不循环弹窗。saved 后按原参数重试已授权只读请求一次。不要自动重试 403 或 429。")
 
 # 默认查询最近多少天的训练记录
 DEFAULT_LOOKBACK_DAYS = 30
@@ -112,7 +112,7 @@ def build_htc_headers() -> dict[str, str]:
     if vault.enabled():
         saved = vault.load()
         if not saved:
-            raise ValueError("未配置 HTC_AUTHORIZATION / HTC_CLIENT_ID，请在本机运行 manage-auth.cmd，勿在对话中发送凭证")
+            raise ValueError("未配置 HTC_AUTHORIZATION / HTC_CLIENT_ID，请本人同意后调用 open_auth_manager 或在本机运行 manage-auth.cmd，勿在对话中发送凭证")
         return saved
     missing = [name for name in _REQUIRED_ENV if not os.environ.get(name)]
     if missing:
@@ -536,9 +536,7 @@ def health_check() -> dict:
     return {
         "status": "ok",
         "service": "huawei-training-camp-mcp",
-        "authorization_checked_online": False,
-        "authorization_hint": "仅检查本机状态。需要联网验证时先经本人同意，再调用 auth_status(probe=true)。",
-        "version": "2.0.4", "ready": True, "authorization": vault.local_status() if vault.enabled() else "not_checked",
+        "version": "2.1.0", "ready": True, "authorization_checked_online": False, "authorization_hint": "仅检查本机状态。联网验证须经本人同意后使用 auth_status(probe=true)。", "authorization": vault.local_status() if vault.enabled() else "not_checked",
     }
 
 
@@ -1098,11 +1096,11 @@ def auth_status(probe: bool = False) -> dict:
         base["source"]="windows_dpapi"
         status=vault.local_status()
         if status!='configured_unverified':
-            return {**base, "status":status, "action":"请在本人电脑打开 manage-auth.cmd 配置或更新，切勿在对话中发送凭证"}
+            return {**base, "status":status, "action":"本人确认后调用 open_auth_manager 或在电脑打开 manage-auth.cmd 配置或更新，切勿在对话中发送凭证"}
     elif any(not os.environ.get(name, "").strip() for name in _REQUIRED_ENV):
         return {**base, "status": "missing", "action": "在本机更新授权并重新启动宿主，勿在对话中发送凭证"}
     if not probe:
-        return {**base, "status": "configured_unverified"}
+        return {**base, "status": "configured_unverified", "action":"仅已配置，未联网验证。经本人同意使用 probe=true 验证。"}
     try:
         client = create_htc_client(timeout=10)
         try:
@@ -1115,7 +1113,7 @@ def auth_status(probe: bool = False) -> dict:
             client.close()
     except HTCHTTPError as e:
         if e.status_code==401 and vault.enabled():
-            base["action"]="双击 manage-auth.cmd 更新并验证授权，然后重新查询，无需重启。"
+            base["action"]="请本人确认后调用 open_auth_manager(confirmed=true)，或双击 manage-auth.cmd。已有可读存档时只需更新 Bearer，成功后重试原查询一次。"
         return {**base, "status": {401:"reauthorize",403:"forbidden",429:"rate_limited"}.get(e.status_code,"http_error"),"http":e.status_code}
     except Exception:
         return {**base, "status":"probe_failed"}
@@ -1178,6 +1176,36 @@ def get_training_coverage(days: int = 30, limit: int = 100, utc_offset_min: int 
                 recorded_days=len({r["local"][:10] for r in rows}),records=rows,
                 caution="含不同运动项目，今日未结束。请核对活动类型、漏记和拆段，不自动标记为完整覆盖。")
 
+
+from . import session_auth as session
+
+@mcp.tool()
+def get_connector_info() -> dict:
+    """查询版本、运行环境和授权方式，只返回摘要，不包含本机路径或凭证。"""
+    return session.info()
+
+@mcp.tool()
+def check_auth_storage() -> dict:
+    """使用模拟数据在授权目录测试加密、覆盖与回读，限时，不访问真实授权或网络。"""
+    return session.check_storage()
+
+@mcp.tool()
+def diagnose_connection(probe: bool=False, storage: bool=False) -> dict:
+    """综合诊断。默认离线。经本人同意才可 probe=True 联网验证一次。storage=True 另做模拟存储检查。"""
+    report={"connector":session.info(),"auth":auth_status(probe),"manager":session.progress()}
+    if storage:
+        report["storage"]=session.check_storage()
+    return report
+
+@mcp.tool()
+def open_auth_manager(confirmed: bool=False) -> dict:
+    """本人同意后打开本机授权窗口，不接收任何凭证。短轮询 get_auth_progress；关闭或超时不反复弹窗。"""
+    return session.launch(confirmed)
+
+@mcp.tool()
+def get_auth_progress(wait_seconds: int=0) -> dict:
+    """查询本服务发起的窗口，可等0至10秒。saved 表示验证且保存成功，可重试原只读查询一次。未完成请等待本人操作。"""
+    return session.progress(wait_seconds)
 
 if __name__ == "__main__":
     # 默认以 stdio（标准输入输出）方式启动，这是 MCP 的标准通信方式。

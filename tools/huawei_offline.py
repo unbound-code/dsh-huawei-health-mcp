@@ -8,7 +8,7 @@ registry={}
 if '--stub' in sys.argv:
     sys.argv.remove('--stub')
     class Recorder:
-        def __init__(self,*a): pass
+        def __init__(self,*a,**kw): pass
         def tool(self):
             def add(fn):
                 assert fn.__name__ not in registry
@@ -29,7 +29,7 @@ class TestV2(unittest.TestCase):
           DetailSamplePoint(timestamp=start+timedelta(seconds=i),data_type_name=q.SPEED_TYPE,values={'speed':4.}) for i in range(0,621,5)])])
         self.pts=self.detail.details[0].sample_points
     def test_registry(self):
-        if registry:self.assertEqual(len(registry),18)
+        if registry:self.assertEqual(len(registry),23)
         self.assertTrue(s.health_check()['ready'])
     def test_speed(self):
         x=q.splits(self.record,self.detail)

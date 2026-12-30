@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
-import tempfile
+import subprocess, sys, uuid
 
 class VaultError(Exception):
     pass
@@ -75,24 +75,41 @@ def load():
     except Exception:
         raise VaultError('本机授权不可解密，请在原 Windows 账户中打开授权管理重新配置') from None
 
-def save(headers):
+STAGE_TIMEOUT = 8
+
+def save(headers, progress=lambda stage: None):
     h=normalized(headers['Authorization'],headers['x-client-id'])
+    progress('encrypting')
     raw=_crypt(json.dumps(dict(version=1,**h)).encode())
     if _decode(raw)!=h:
         raise VaultError('加密回读失败，没有覆盖原文件')
     dest=location()
     dest.parent.mkdir(parents=True,exist_ok=True)
-    name=None
-    try:
-        with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as tmp:
-            name=tmp.name
-            tmp.write(raw)
-            tmp.flush()
-            os.fsync(tmp.fileno())
-        os.replace(name,dest)
-    finally:
-        if name:
-            Path(name).unlink(missing_ok=True)
+    candidate=dest.with_name('.dsh-stage-'+uuid.uuid4().hex+'.tmp')
+    progress('saving')
+    args=[sys.executable,'-I','-B',str(Path(__file__).with_name('stage_cipher.py')),str(candidate)]
+    owned=False
+    with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                          creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as child:
+        try:
+            try:
+                output,_=child.communicate(raw,timeout=STAGE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                output,_=child.communicate()
+                owned=output.strip()==b'owned'
+                raise TimeoutError('写入超时，未替换原存档') from None
+            owned=output.strip()==b'owned'
+            if child.returncode or not owned:
+                raise VaultError('不能写入加密候选文件，未替换原存档')
+            progress('readback')
+            if candidate.read_bytes()!=raw:
+                raise VaultError('候选文件回读失败，未替换原存档')
+            os.replace(candidate,dest)
+            owned=False
+        finally:
+            if owned:
+                candidate.unlink(missing_ok=True)
 
 def local_status():
     try:

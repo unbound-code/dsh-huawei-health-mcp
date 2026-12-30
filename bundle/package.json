@@ -1,6 +1,6 @@
 {
   "name": "dsh-huawei-health-mcp",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "private": true,
   "description": "华为活动覆盖、分段、质量与恢复数据",
   "license": "MIT",

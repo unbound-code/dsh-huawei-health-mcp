@@ -11,7 +11,21 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r upstream/requirements.txt pytest
+      - run: python tools/installer.py verify
+      - run: python tools/session_test.py
       - run: python tools/huawei_offline.py
       - run: python -m pytest tests -q
         working-directory: upstream
       - run: python tools/verify_mcp.py --python "$(which python)"
+
+  windows-storage:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python tools/installer.py verify
+      - run: python tools/check_local.py
+      - run: python tools/dsh_acceptance.py

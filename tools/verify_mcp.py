@@ -177,7 +177,7 @@ def main() -> int:
             for t in tools:
                 props = list(((t.get("inputSchema") or {}).get("properties") or {}).keys())
                 print(f"    - {t['name']}({', '.join(props)})")
-            expected = {
+            expected = {"get_connector_info","check_auth_storage","diagnose_connection","open_auth_manager","get_auth_progress",
                 "health_check", "get_recent_activities", "get_activity_detail",
                 "auth_status", "get_training_coverage", "get_activity_quality", "get_activity_splits",
                 "get_training_summary", "get_session_metrics",
@@ -190,8 +190,8 @@ def main() -> int:
             if missing:
                 failures.append(f"缺少预期工具：{sorted(missing)}")
             extra = {t["name"] for t in tools} - expected
-            if len(tools)!=18 or extra:
-                failures.append("工具数量或列表与 2.0.4 不符")
+            if len(tools)!=23 or extra:
+                failures.append("工具数量或列表与 2.1.0 不符")
             if extra:
                 print(f"  [提示] 额外工具：{sorted(extra)}")
 
@@ -214,6 +214,11 @@ def main() -> int:
         auth = probe.wait_for_id(5, timeout=30)
         if not auth or "missing" not in json.dumps(auth.get("result", {})) or auth.get("result", {}).get("isError"):
             failures.append("auth_status 未正确报告缺失授权")
+        for i,(tool,expected_state) in enumerate([("get_connector_info","2.1.0"),("get_auth_progress","idle"),("open_auth_manager","confirmation_required"),("diagnose_connection","missing"),("check_auth_storage","offline_test")],6):
+            probe.send({"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":tool,"arguments":{}}})
+            reply=(probe.wait_for_id(i,timeout=30) or {}).get("result",{})
+            if reply.get("isError") or expected_state not in json.dumps(reply):
+                failures.append(tool+" 离线响应不符合预期")
         print("[5/5] tools/call get_recent_activities（无凭证，应给出明确报错）")
         probe.send({
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",

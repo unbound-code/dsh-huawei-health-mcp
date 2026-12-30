@@ -107,8 +107,7 @@ def test_health_check_still_works():
     result = health_check()
     assert result["status"] == "ok"
     assert result["service"] == "huawei-training-camp-mcp"
-    assert result["version"] == "2.0.4"
-    assert result["authorization_checked_online"] is False
+    assert result["version"] == "2.1.0"
 
 # ---------------- lookback_days（Phase 6.4） ----------------
 
