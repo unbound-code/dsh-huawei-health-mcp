@@ -21,6 +21,8 @@ jobs:
   windows-storage:
     runs-on: windows-latest
     timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
